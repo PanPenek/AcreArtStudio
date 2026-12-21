@@ -5526,10 +5526,12 @@
       <h3>Generation engine</h3>
       <p class="panel-sub">Where the pixels come from. Everything downstream — QC, metadata, Review, publishing — is the same either way.</p>
       <label class="fld"><span>Engine</span>
-        <select data-set="gen.engine">
-          <option value="perchance" ${(s.gen.engine || 'perchance') === 'perchance' ? 'selected' : ''}>Perchance — the page, as always</option>
-          <option value="comfy" ${s.gen.engine === 'comfy' ? 'selected' : ''}>Local image generation — ComfyUI</option>
+        <select data-set="gen.engine" id="sel-gen-engine">
+          <option value="perchance" ${(s.gen.engine || 'perchance') === 'perchance' ? 'selected' : ''}>Perchance</option>
+          <option value="comfy" ${s.gen.engine === 'comfy' && !s.cloudGpu?.preferred ? 'selected' : ''}>ComfyUI on this PC</option>
+          <option value="cloud" ${s.gen.engine === 'comfy' && s.cloudGpu?.preferred ? 'selected' : ''}>ComfyUI on a rented cloud GPU</option>
         </select></label>
+      <div class="hint engine-where" id="engine-where"></div>
       <div class="checkbox-row"><input type="checkbox" id="set-show-perchance" ${s.ui?.showPerchance === true ? 'checked' : ''} /><span>Show the <b>Perchance</b> tab while ComfyUI is the engine <em>— in Perchance mode it always shows</em></span></div>
       <div class="note">The switch takes effect on the <b>next job</b> — the worker asks which engine is set every time it makes a picture, so no restart. Perchance keeps its whole setup (generator page, presets, catalog) exactly as it was; ComfyUI reads everything else from its workflow file.</div>
     </div>
@@ -5563,6 +5565,9 @@
       <div class="checkbox-row"><input type="checkbox" id="set-comfy-autogif" ${s.comfy?.autoGif ? 'checked' : ''} /><span><b>Also save a GIF</b> — every clip the video workflow renders is converted to an animated GIF beside it, for the places that will not take an MP4 <em>(needs ffmpeg on PATH; if the conversion fails the video is still saved and the reason lands in the log)</em></span></div>
       <div class="btn-row"><button class="btn small" id="btn-comfy-test">Test server</button><span class="hint" id="comfy-status"></span></div>
     </div>
+
+    <!-- Rendered by cloudgpuui.js; the money logic is in src/main/cloudgpu.js. -->
+    <div class="panel" id="panel-cloudgpu" data-find="cloud gpu rent rental vast rtx 5090 4090 graphics card remote server hour price no gpu weak pc"></div>
 
     <div class="panel" data-find="qc quality threshold retries cooldown skip manual inspect discard parallel lane speed background concurrent image edit size warning popup different sized picture resolution auto fix repair re-render">
       <h3>Quality check &amp; retries</h3>
@@ -6202,6 +6207,7 @@
     }).catch(() => {});
     renderGalleryOptions();
     Providers.render();
+    if (window.CloudGpuUI) CloudGpuUI.render();
     renderTitlesPanel();
     syncComfyUi();
     Health.refresh().then(() => Health.render($('#glance-rows')));
@@ -6662,6 +6668,28 @@
         value = value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
       }
       if (path === 'da.galleryIds') value = value ? [value] : [];
+      // "cloud" is ComfyUI with the rented GPU as its server, stored as engine=comfy + cloudGpu.preferred.
+      if (path === 'gen.engine') {
+        const toCloud = value === 'cloud';
+        const rented = window.CloudGpuUI && CloudGpuUI.active();
+        if (!toCloud && rented && !confirm('A cloud GPU is still rented. Stop and delete it now and render without it?')) {
+          el.value = 'cloud'; return;
+        }
+        window.ala.settings.patch({ gen: { engine: toCloud ? 'comfy' : value }, cloudGpu: { preferred: toCloud } }).then(async (s) => {
+          State.settings = s;
+          if (!toCloud && rented) await CloudGpuUI.stop();
+          syncComfyUi();
+          applyTabVisibility();
+          if (window.CloudGpuUI) CloudGpuUI.render();
+          const panel = toCloud && $('#panel-cloudgpu');
+          if (panel) {
+            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            panel.classList.add('cg-flash');
+            setTimeout(() => panel.classList.remove('cg-flash'), 1600);
+          }
+        });
+        return;
+      }
       if (path === 'pixiv.extraTags') {
         value = value.split(',').map((t) => t.trim().replace(/\s+/g, '')).filter(Boolean);
       }
@@ -6685,8 +6713,7 @@
         if (path === 'da.uploadMethod') { refreshDaStatus(); renderDrafts(); }
         if (path === 'gen.upscaleFactor') renderUpscaleStrip();
         if (path === 'gen.generator') { syncGeneratorUi(); gotoPerchanceGenerator(); }
-        if (path === 'gen.engine' || path.startsWith('comfy.')) syncComfyUi();
-        if (path === 'gen.engine') applyTabVisibility();
+        if (path.startsWith('comfy.')) syncComfyUi();
         if (path.startsWith('metadata.titles.')) renderTitlesPanel();
         if (path === 'metadata.descriptionFooter') renderReview();
         if (path === 'gen.artStyle') renderSettings();

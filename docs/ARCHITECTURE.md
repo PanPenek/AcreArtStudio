@@ -9,6 +9,7 @@ opens the file itself, so the code and this document say the same thing.
 ┌──────────────────────────── Electron main process (Node.js) ────────────────────────────┐
 │ main.js ── IPC handlers ── store.js (JSON on disk)   llm.js ─ clibridge.js (AI calls)   │
 │            ala:// media    research.js (web, read-only)   videocheck.js (ffmpeg/Whisper)│
+│                            cloudgpu.js (rented GPU for ComfyUI) ─ cloudgpu_watchdog.js  │
 └───────────────────────────────────────────┬─────────────────────────────────────────────┘
                                  preload.js │ window.ala  (contextIsolation: the only bridge)
 ┌───────────────────────────────────────────┴───── Renderer (sandboxed page) ─────────────┐
@@ -49,19 +50,19 @@ opens the file itself, so the code and this document say the same thing.
 
 ## Main process: privileged services (`src/main/`)
 
-### `src/main/main.js` <sub>(842 lines)</sub>
+### `src/main/main.js` <sub>(892 lines)</sub>
 
 **Electron main process, the app's privileged service layer.**
 
 Owns everything the browser sandbox is not allowed to touch: the window, the JSON store on disk, the LLM bridge, file I/O for the image library, the ComfyUI HTTP bridge, OS notifications and the custom `ala://` media protocol (which serves library images and videos to the UI, including byte-range requests so video seeking works). The renderer asks for all of this over IPC (see preload.js); every handler is registered in one place below so the whole API surface is readable top to bottom.
 
-### `src/main/preload.js` <sub>(149 lines)</sub>
+### `src/main/preload.js` <sub>(175 lines)</sub>
 
 **The only bridge between the UI and the main process.**
 
 Runs with contextIsolation on and exposes a small, explicit API as `window.ala` (settings, library, LLM calls, files, ComfyUI, research...). The renderer never gets Node.js or `ipcRenderer` directly, so a bug in a web page shown inside the app cannot reach the file system.
 
-### `src/main/store.js` <sub>(652 lines)</sub>
+### `src/main/store.js` <sub>(700 lines)</sub>
 
 **JSON persistence for settings, the job queue, the image library and everything the app learns.**
 
@@ -123,6 +124,27 @@ When the artist asks for "a picture of <character>" the assistant can look the s
 Every measurement is optional on its own: a missing Whisper install just means
 "audio unchecked". Dependencies are injected so tests can run it without ffmpeg.
 ```
+
+### `src/main/cloudgpu.js` <sub>(988 lines)</sub>
+
+**Rent a cloud GPU for ComfyUI on the user's own Vast.ai account.**
+
+```text
+plan      read the chosen workflows: node packs, model files, where each comes from
+offers    search inside the price cap; the live price is checked again before renting
+start     rent -> boot -> SSH -> install the same ComfyUI, torch and node folders ->
+          download the models (size and SHA-256 checked) -> tunnel to 127.0.0.1:8190
+tick      every 30 s: spend limit, time limit, idle stop
+stop      delete, then list the account's machines until it is really gone
+```
+
+The rest of the app only sees a changed `comfy.serverUrl`; the old address comes back when the GPU goes. Stop also works while a start is still running, and a rent request whose answer got lost is found by its label and deleted. The API key is encrypted with Electron's safeStorage in its own file and never reaches the renderer, the settings or a log. Everything external (fetch, spawn, clock) is injected, so the tests run without an account.
+
+### `src/main/cloudgpu_watchdog.js` <sub>(48 lines)</sub>
+
+**Deletes the rented GPU when the app cannot.**
+
+A detached process that runs while a GPU is rented. It deletes the machine at the time limit or when the app has been gone for 90 seconds, and exits after a normal stop.
 
 ---
 
@@ -204,7 +226,7 @@ Runs right before app.js and moves the controls index.html ships with into the n
 
 Hold a tab for one second and it lifts; drag it and the other tabs slide out of its way; let go and it settles into the gap (Esc puts it back). The order is saved as `settings.ui.tabOrder` and mirrored in localStorage so it is on screen before the first paint, like the theme. A tab added by an update lands after its shipped neighbour, and Ctrl+number shortcuts stay with the tab name.
 
-### `src/renderer/app.js` <sub>(6,759 lines)</sub>
+### `src/renderer/app.js` <sub>(7,037 lines)</sub>
 
 **UI wiring. Builds and updates every tab (Dashboard, Review, Drafts, Statistics, Settings...), connects buttons to the engines in the other modules and keeps the screen in sync with the store.**
 
@@ -241,6 +263,12 @@ Five plain rows, one per capability: prompt writing, metadata, image quality che
 **Settings UI for AI engines and per-role routing.**
 
 Two panels: the engines themselves (URL + key, or a CLI command) and the routing table (which engine each role tries first, and what happens when it fails). The routing panel shows the WHOLE chain, including engines that cannot run and why, because "why is my provider not being used?" is exactly the question it exists to answer.
+
+### `src/renderer/cloudgpuui.js` <sub>(279 lines)</sub>
+
+**Settings → Generation → Cloud GPU, and the status pill.**
+
+One panel from top to bottom: key, limits, what the GPU needs, offers, rent, live progress and cost, stop. The pill shows a running GPU and its cost on every tab, and GPUs left over from an earlier session with a Delete button. The Engine menu's *ComfyUI on a rented cloud GPU* is stored as `gen.engine: 'comfy'` plus `cloudGpu.preferred`, and a line under it says where the next picture really renders.
 
 ---
 

@@ -348,7 +348,7 @@ html[data-ui="v4"] {
 [data-ui="v4"] #pane-stats #archive-search { width: 300px; }
 [data-ui="v4"] :is(.lesson .l-text, .lesson .l-why, .perf-row .p-title, .perf-row .p-sub, .perf-row .p-note) { font-size: 14px; }
 [data-ui="v4"] :is(.lf-model, .ts-cell, .prov-row, .cg-offer, .cg-live, .cg-plan) { border-color: transparent; background: var(--v-field); border-radius: 10px; }
-[data-ui="v4"] .lf-model.on { border-color: var(--accent); }
+[data-ui="v4"] :is(.lf-model.on, .cg-offer.best) { border-color: var(--accent); }
 [data-ui="v4"] :is(.break-col h4, .route-block h4) { font-size: 14.5px; color: var(--text); }
 [data-ui="v4"] .lift-bar i { background: var(--accent); }
 [data-ui="v4"] .lift-bar.down i { background: var(--red); }
@@ -378,6 +378,7 @@ html[data-ui="v4"] {
 [data-ui="v4"] :is(.route-row, .prov-state, .prov-flag, .dup-row) { font-size: 14px; }
 [data-ui="v4"] .prov-row { border-left-width: 1px; }
 [data-ui="v4"] #settings-root .fld.slim { flex: 1 1 170px; max-width: 230px; justify-content: flex-end; }
+[data-ui="v4"] #settings-root #panel-cloudgpu .fld.slim { flex-basis: 130px; }
 .v4-flash { animation: v4-flash 1.9s; border-radius: 6px; }
 @keyframes v4-flash { 0%, 55% { background: var(--v-soft); box-shadow: 0 0 0 8px var(--v-soft); } }
 

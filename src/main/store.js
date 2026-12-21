@@ -164,6 +164,18 @@ const DEFAULT_SETTINGS = {
     advGuidance: '',
     advMenuCap: 28,
   },
+  cloudGpu: {
+    gpu: 'RTX 5090',
+    maxDph: 0.75,
+    spendCap: 3,
+    maxHours: 3,
+    idleMinutes: 15,
+    localPort: 8190,
+    include: { image: true, edit: true, video: false },
+    uploadMissing: false,
+    modelSources: {},
+    preferred: false,
+  },
   comfy: {
     serverUrl: 'http://127.0.0.1:8188',
     workflowsDir: '',

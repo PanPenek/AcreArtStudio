@@ -70,6 +70,7 @@ falls back to the next one on its own.
 **Creating**
 - 🧠 **Prompt Lab**: write new prompts from an example prompt, from a reference picture, from web research or from a short story
 - 🖼️ **Two image engines**: Perchance (free, in-app browser, no GPU needed) or ComfyUI (local, any workflow you like, including video)
+- ☁️ **Cloud GPU**: no strong graphics card? Rent one by the hour on your own [Vast.ai](https://vast.ai/) account from Settings. The app copies your ComfyUI setup to it, renders there and deletes it when you stop, when it sits idle, at your time or spend limit, and when you close the app
 - 📐 **Image shape**: choose the shape of new ComfyUI pictures (square, 2:3 portrait, 16:9 and more); the workflow keeps its own pixel count
 - 🎬 **Image to video**: turn an approved picture into a short clip, which the app then checks itself (length, sound, speech, what's on screen). Clips from the main video model are planned as 3-4 shots from different angles with the character moving the whole time, unless you ask for a static camera
 - 🎥 **A second video model**: an optional *fallback video model* (an LTX graph) for slower, more consistent clips, and for clips made from words alone, with no picture
@@ -268,6 +269,15 @@ matter if you want to publish.
 
 **Layout:** Settings → Library & app → *Layout* switches between the 4.0 layout and *Classic*, the 3.9 look.
 
+**Cloud GPU:** Settings → Generation → *Cloud GPU* rents a graphics card by the hour and runs ComfyUI on it. You need a [Vast.ai](https://vast.ai/) account with some credit, an API key from it, and a ComfyUI folder on this PC with your workflows (it does not have to be fast enough to render).
+
+1. Paste the key. It is stored encrypted on your PC and is only used to rent and delete GPUs.
+2. Set the limits: price per hour, spend, hours and idle minutes (15 by default).
+3. *Check what the GPU needs* lists every model file and where it will come from: the link in the workflow, a link you paste, or an upload from your PC. This step is free.
+4. *Find GPUs* shows up to three offers. Nothing is rented until you press *Rent this one* and confirm the price.
+
+Setup time depends mostly on the size of the models, and the panel estimates it before you rent. After that the queue renders on the rented card, and a pill at the bottom right shows its cost with a *Stop* button. The GPU is deleted when you stop it, when it is idle, at either limit and when you close the app; a small separate process does the same if the app crashes. If a delete cannot be confirmed, the app says so and tells you to check vast.ai yourself. Vast.ai bills you directly.
+
 **Sidebar order:** hold any tab for a second and drag it where you want it; the other tabs slide out of the way. Settings → Library & app → *Sidebar order* resets it. Right-click the Overseer tab → *Mark as read* clears its badge.
 
 **Overseer engines:** a toolbar inside the chat box shows the **Model** the Overseer runs on, its **Thinking** level, the **Vision** model that checks every picture, and a **Context** meter (the provider's own token count against the model's window, read from the server or typed in by clicking it). Click a model to open a small picker: search every provider's model list, see each model's live price per million tokens (input, cache hit, output; *free · local* for local servers), and click one to switch. The header holds the chat bar and an ⓘ *Status* pop-over with the standing brief, schedule, publishing and today's tokens. The Overseer can do the same when you ask (`set_model`), and it can switch the ComfyUI workflow that renders, edits or animates (`set_workflow`, *"use FLUX"*).
@@ -305,7 +315,7 @@ matter if you want to publish.
   The UI is hand-written DOM plus plain CSS with theme tokens (`v4.css` is the 4.0 layout).
 - **One runtime dependency (Electron).** HTTP, file I/O, image handling and the test harness
   all use what Node and Chromium already provide.
-- **About 40,000 lines of JavaScript** in 56 modules (15 main-process, 41 UI), each opening
+- **About 41,000 lines of JavaScript** in 59 modules (17 main-process, 42 UI), each opening
   with a header that explains its job, and **700+ doc comments** on functions
 
 ### Architecture at a glance
@@ -318,6 +328,7 @@ flowchart TB
         L[llm.js + clibridge.js<br/>AI providers with fallback]
         R[research.js<br/>read-only web research]
         V[videocheck.js<br/>ffprobe / Whisper]
+        C[cloudgpu.js<br/>rented GPU for ComfyUI]
         D[da.js · daweb.js · dastats.js<br/>DeviantArt]
     end
     P[preload.js<br/>window.ala: the only bridge]
@@ -354,6 +365,7 @@ app can't reach the file system. A full module-by-module map is in
 | **Anti-collapse learning** | Always building on the best result makes every prompt the same scene. Overused phrases get banned for a round, examples rotate, and new creative axes are chosen by how *absent* they are | `variety.js` |
 | **Human rules outrank measured ones** | Learned lessons are rebuilt from data. The artist's hand-written rules sit in a separate section that nothing automatic overwrites, and banned phrases are checked in code | `teach.js` |
 | **Crash-safe storage** | Writes are debounced, then atomic (write a temp file, rename it over the original). A file that fails to load is quarantined, not overwritten with defaults | `store.js` |
+| **A rented GPU does not outlive the app** | Limits run inside the app, a separate watchdog process deletes the machine if the app dies, and a delete only counts once the account no longer lists it | `cloudgpu.js`, `cloudgpu_watchdog.js` |
 | **Honest status** | Each engine reports *configured*, *observed* and *reachable* separately. A row is never green just because a setting is filled in | `health.js` |
 
 ### Data and privacy
@@ -362,6 +374,7 @@ app can't reach the file system. A full module-by-module map is in
   folder (`%APPDATA%\Acre Art Studio\` on Windows), **never in the project folder**.
   This repository contains no user data.
 - API keys you enter stay on your machine in that folder. The repository ships with none.
+  The Vast.ai key is stored encrypted, separately from the settings.
 - Web research is read-only, capped in size and type, and refuses private network addresses.
 
 ---
@@ -392,6 +405,7 @@ AcreArtStudio/
     │   ├── prompts.js           shared prompt templates
     │   ├── research.js          web research for the Overseer
     │   ├── videocheck.js        measure rendered videos
+    │   ├── cloudgpu*.js         rent, set up and delete a cloud GPU; the watchdog
     │   ├── channel.js           daily public profile counters (Channel growth)
     │   └── da*.js, uploadmedia.js, patreon-media.js   publishing helpers
     └── renderer/                the UI (sandboxed)
@@ -402,6 +416,7 @@ AcreArtStudio/
         ├── promptlab.js, promptstyle.js, variety.js, titles.js
         ├── insights.js, teach.js, models.js, origins*.js   learning
         ├── comics*.js, comiclayout.js, series*.js, continuations*.js
+        ├── cloudgpuui.js        the Cloud GPU panel and its status pill
         ├── growth*.js           tags, upload options and the Channel growth panel
         ├── videomerge*.js       the Video Merge tab
         ├── fonts/               comic lettering fonts (SIL Open Font License)
@@ -428,7 +443,8 @@ workflows and the reference fallback, edit routing, named references, the Overse
 with `set_model`, the fallback video model, Overseer chats, the one-comic-per-turn guard, comic frames and
 crop, changing and continuing comics, the picture count, bypassed workflow nodes, the Edit model,
 Channel growth with Series, DeviantArt tier uploads and posting-strategy helpers, the main-process
-launch and link handlers, and redrawing a comic's cast sheet.
+launch and link handlers, redrawing a comic's cast sheet, the 4.0 layout, and Cloud GPU (limits, idle
+stop, deleting on every way out) against a stand-in for Vast.ai.
 
 Every JavaScript file also passes `node --check`.
 
@@ -438,10 +454,12 @@ Every JavaScript file also passes `node --check`.
 
 **Do I need a powerful graphics card?**
 No. The Perchance engine runs on the Perchance website inside the app. A GPU only matters
-if you choose ComfyUI for fully local generation.
+if you choose ComfyUI for fully local generation, and you can also rent one by the hour
+(Settings → Generation → *Cloud GPU*).
 
 **Does it cost money?**
-No. With LM Studio and Perchance everything is free. Paid AI services are optional.
+No. With LM Studio and Perchance everything is free. Paid AI services and the rented cloud GPU
+are optional.
 
 **Will it post things without asking me?**
 No. Uploads go to private drafts, and publishing needs its own explicit switch. The

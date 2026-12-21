@@ -10,7 +10,7 @@
  * readable top to bottom.
  */
 const { app, BrowserWindow, ipcMain, session, protocol, shell, webContents, powerSaveBlocker,
-  clipboard, nativeImage, Notification, dialog } = require('electron');
+  clipboard, nativeImage, Notification, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -27,6 +27,7 @@ const { DAStatsClient } = require('./dastats');
 const { createPatreonMedia } = require('./patreon-media');
 const research = require('./research');
 const { createVideoInspector } = require('./videocheck');
+const { createCloudGpu } = require('./cloudgpu');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'ala', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } },
@@ -40,6 +41,8 @@ let channel = null;
 let dastats = null;
 let powerBlockerId = null;
 let patreonMedia = null;
+let cloudGpu = null;
+let cloudQuitting = false;
 const START_HIDDEN = process.argv.includes('--start-hidden');
 const isHttpUrl = (u) => { try { return ['https:', 'http:'].includes(new URL(String(u)).protocol); } catch { return false; } };
 
@@ -89,6 +92,12 @@ app.whenReady().then(() => {
     registerMediaProtocol();
     patreonMedia = createPatreonMedia({ store, getWindow: () => win,
       patreonSession: session.fromPartition('persist:patreon'), nativeImage, clipboard, shell });
+    cloudGpu = createCloudGpu({ userDataDir: app.getPath('userData'), safeStorage,
+      getSettings: () => store.settings.data,
+      patchSettings: async (p) => { deepPatch(store.settings.data, p); store.settings.save(); },
+      emit: (ev) => { if (win && !win.isDestroyed()) win.webContents.send('cloud:event', ev); } });
+    // A GPU recorded by the last session is deleted, never silently used again.
+    setTimeout(() => { cloudGpu.resumeOrClean().catch((e) => console.error('[ala] cloud GPU cleanup:', e.message)); }, 4000);
     registerIpc();
     autoFillComfy();
     installDaOAuthInterceptor();
@@ -104,6 +113,15 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('before-quit', () => { try { if (store) store.flushAll(); } catch (e) { console.error('[ala] flush on quit failed:', e); } });
 app.on('will-quit', () => { try { if (store) store.flushAll(); } catch { } });
+// Closing the app deletes a rented cloud GPU first (at most 25 s). If a crash skips this,
+// the watchdog process does it.
+app.on('before-quit', (e) => {
+  if (!cloudGpu || cloudQuitting || !cloudGpu.isActive()) return;
+  e.preventDefault();
+  cloudQuitting = true;
+  Promise.race([cloudGpu.stop('app closing'), new Promise((r) => setTimeout(r, 25000))])
+    .catch(() => {}).finally(() => app.quit());
+});
 
 /**
  * First start (or a cleared field): point the ComfyUI settings at a ComfyUI that is already
@@ -367,6 +385,18 @@ function registerIpc() {
     try { patreonMedia.startDrag(e, p); }
     catch (err) { if (e.sender === win?.webContents) e.sender.send('patreon:dragError', String(err.message)); }
   });
+
+  h('cloud:status', () => cloudGpu.status());
+  h('cloud:plan', () => cloudGpu.checkedPlan());
+  h('cloud:offers', () => cloudGpu.offers());
+  h('cloud:start', (_e, p) => cloudGpu.start(p || {}));
+  h('cloud:stop', (_e, p) => cloudGpu.stop((p && p.reason) || 'stopped by you'));
+  h('cloud:extend', (_e, p) => cloudGpu.extend(p && p.minutes));
+  h('cloud:setKey', (_e, p) => cloudGpu.setKey(p && p.key));
+  h('cloud:clearKey', () => cloudGpu.clearKey());
+  h('cloud:account', () => cloudGpu.account());
+  h('cloud:orphans', () => cloudGpu.orphans());
+  h('cloud:destroyOrphans', () => cloudGpu.destroyOrphans());
 
   h('settings:get', () => store.settings.data);
   h('settings:patch', (_e, patchObj) => {
