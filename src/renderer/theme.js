@@ -64,6 +64,12 @@ window.Theme = (function () {
       blurb: 'Neutral greys, no colour cast — quiet and flat.',
       swatch: ['#0e0e0f', '#1b1b1d', '#e4e4e7', '#fafafa', '#34d399'],
     },
+    {
+      id: 'daylight',
+      name: 'Daylight',
+      blurb: 'Light: paper white with a deep green accent.',
+      swatch: ['#e6eae4', '#fafbf9', '#1b7d36', '#166a2d', '#0f766e'],
+    },
   ];
 
   const known = (id) => LIST.some((t) => t.id === id);

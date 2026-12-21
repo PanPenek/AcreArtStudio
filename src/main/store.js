@@ -320,6 +320,9 @@ const DEFAULT_SETTINGS = {
     // shipped order. Tabs added by an update are slotted in after their shipped neighbour.
     tabOrder: null,
     theme: 'verdant',
+    // 'v4' (page headers and a details panel) or 'classic' (the 3.9 look). Mirrored into
+    // localStorage by src/renderer/layout.js; switching reloads the window.
+    layout: 'v4',
     triage: { keepTo: 'review', meta: 'none', order: 'newest' },
   },
 };

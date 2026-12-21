@@ -9,14 +9,14 @@ You describe what you want to make. The app writes the prompts, generates the im
 checks every picture for mistakes, writes titles and descriptions, and lines everything
 up for you to approve. Nothing goes out without you saying so.
 
-*Version 3.9.6: posting strategy, DeviantArt Premium Gallery and Subscription tiers, comic cast redraw, stability fixes.*
+*Version 4.0: a new layout with a details panel on most pages, a picture grid in Review, search for any setting, undo, and a light theme.*
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 ![Platform: Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![Electron 37](https://img.shields.io/badge/Electron-37-47848F?logo=electron&logoColor=white)
 ![Tests: npm test](https://img.shields.io/badge/tests-npm%20test-brightgreen)
 
-<img src="docs/screenshots/dashboard.png" width="860" alt="The Dashboard: status of every AI engine, the work in progress and the worker">
+<img src="docs/screenshots/review.png" width="860" alt="Review: a grid of whole pictures, with the selected one's score, title, description and actions beside it">
 
 </div>
 
@@ -251,10 +251,10 @@ matter if you want to publish.
 
 | Tab | What you do there |
 |---|---|
-| **Dashboard** | Is everything working? One status row per job (writing, metadata, quality check, generation, upload), plus what's running right now |
+| **Dashboard** | What is running, what is next in the queue and where every picture is in the pipeline. The worker and Auto mode sit in the panel on the right; *Show pictures* adds the newest results |
 | **Overseer** | Chat with the assistant. It can research a subject, write and queue prompts, edit pictures, make and merge videos, make comics (and change, stop or continue them) and report back. *+ New chat* keeps the current chat under *Chats ▾*, where earlier chats can be searched, reopened, renamed or deleted. Every action it takes is shown, so you can check what it did, and with a reasoning model its thinking is one click away (💭 Thought) |
 | **Prompt Lab** | Write prompts from examples, reference images or a story. Manage the generation queue |
-| **Review** | The main grid: every picture with its score, defects, prompt and metadata. Keyboard-driven. Every card has **✎ Edit** and **🩹 Fix** |
+| **Review** | A grid of whole pictures; the selected one opens beside it with its score, defects, prompt and metadata, plus **✎ Edit** and **🩹 Fix**. Keyboard-driven: arrows move, `A` approves, `R` rejects, `Z` undoes, `Space` enlarges. Actions for the whole list are under *All listed* |
 | **Image Edit** | Edit one picture with Qwen-Image 2.1: brush an area and say what should change there, or describe a change to the whole picture. Every result is a numbered checkpoint in a history panel (undo, redo with a new seed, reuse an instruction, branch from an older one). Results keep the source picture's size. A *Workflow* menu picks the edit engine (for example FLUX.3 Image Klein) without changing the generator's. 📎 attaches up to three reference pictures; *"make her the character from image2"* has a vision model describe that character and redraws it in the source picture's style |
 | **Video Merge** | One clip through two or more pictures: set the second each picture is reached, let the model write how it changes (or write it yourself) and render it with the ComfyUI video workflow. The clip lands in Review as a new card |
 | **Drafts** | What has been uploaded, what is waiting, what failed and why |
@@ -262,7 +262,11 @@ matter if you want to publish.
 | **Comics** | Comic pages, webtoon strips and illustrated stories from one premise and one button. Pick another take, reroll or edit a panel in words, and drag, resize or rewrite balloons on the live page. Layout, frame sizes and the picture inside each frame are adjustable on the page; *Series* sits on top of the tab |
 | **Continuations** | Turn "please make a part 2!" into a prompt that keeps the character |
 | **Perchance / Upscaler / DeviantArt / Patreon** | Built-in browser tabs for those sites. You sign in once and the app reuses the session |
-| **Settings** | One section at a time, with a search box that finds any setting. 9 colour themes |
+| **Settings** | One section at a time, with a search box that finds any setting. 10 colour themes, one of them light |
+
+**Finding things:** the box at the top of the sidebar (`Ctrl+K`) finds any page or single setting by name. The worker's state and its start/pause button are at the bottom of every page.
+
+**Layout:** Settings → Library & app → *Layout* switches between the 4.0 layout and *Classic*, the 3.9 look.
 
 **Sidebar order:** hold any tab for a second and drag it where you want it; the other tabs slide out of the way. Settings → Library & app → *Sidebar order* resets it. Right-click the Overseer tab → *Mark as read* clears its badge.
 
@@ -276,14 +280,19 @@ matter if you want to publish.
 
 <table>
 <tr>
+<td width="50%"><img src="docs/screenshots/dashboard.png" alt="Dashboard"><br><sub><b>Dashboard</b>: what is running, what is next, and where every picture is</sub></td>
 <td width="50%"><img src="docs/screenshots/overseer.png" alt="Overseer chat"><br><sub><b>Overseer</b>: talk to the app in plain English</sub></td>
-<td width="50%"><img src="docs/screenshots/comics.png" alt="Comics tab"><br><sub><b>Comics</b>: one premise and one button to a finished, lettered page</sub></td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/screenshots/comics.png" alt="Comics tab"><br><sub><b>Comics</b>: one premise and one button to a finished, lettered page</sub></td>
 <td width="50%"><img src="docs/screenshots/videomerge.png" alt="Video Merge tab"><br><sub><b>Video Merge</b>: one clip through two or more pictures</sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings"><br><sub><b>Settings → Status</b>: configured, observed and reachable are three separate questions</sub></td>
 </tr>
 </table>
+
+<sub>The pictures in these screenshots are public-domain prints by Hokusai, Hiroshige and Steinlen, from the Art Institute of Chicago; the scores and chats are sample data.</sub>
 
 ---
 
@@ -293,10 +302,10 @@ matter if you want to publish.
 
 - **Electron 37**: one desktop app for Windows, macOS and Linux
 - **Plain JavaScript, no framework, no build step.** Every file you read is the file that runs.
-  The UI is hand-written DOM plus one CSS file with theme tokens.
+  The UI is hand-written DOM plus plain CSS with theme tokens (`v4.css` is the 4.0 layout).
 - **One runtime dependency (Electron).** HTTP, file I/O, image handling and the test harness
   all use what Node and Chromium already provide.
-- **About 34,000 lines of JavaScript** in 48 modules (13 main-process, 35 UI), each opening
+- **About 40,000 lines of JavaScript** in 56 modules (15 main-process, 41 UI), each opening
   with a header that explains its job, and **700+ doc comments** on functions
 
 ### Architecture at a glance

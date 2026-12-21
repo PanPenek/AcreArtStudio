@@ -30,6 +30,7 @@
     wvPixiv = $('#wv-pixiv');
 
     await State.init();
+    if (settleLayout()) return;   // reloading into the saved layout
     const runtime = await window.ala.app.runtime();
     if (runtime.review) {
       $('.brand-sub').textContent = 'REVIEW COPY';
@@ -130,6 +131,7 @@
     PixivUI.render();
     ContinuationsUI.render();
     updateBadges();
+    if (window.V4 && V4.on) V4.ready();
     refreshHealth();
     refreshDaStatus().then(() => { if (daReady.session.ok) refreshStashState(); });
     setInterval(() => { if ($('#pane-dashboard').classList.contains('active')) refreshHealth(); }, 30000);
@@ -2599,9 +2601,11 @@
 
     document.addEventListener('keydown', onReviewKey);
 
-    $('#review-grid').addEventListener('focusout', () => {
-      setTimeout(() => { if (reviewRenderPending && !editingInReview()) renderReview(); }, 0);
-    });
+    for (const sel of ['#review-grid', '#v4-inspect']) {   // the second one is V4's side panel
+      $(sel)?.addEventListener('focusout', () => {
+        setTimeout(() => { if (reviewRenderPending && !editingInReview()) renderReview(); }, 0);
+      });
+    }
 
     const searchBox = $('#review-search');
     const applySearch = U.debounce(() => {
@@ -2645,7 +2649,16 @@
       return;
     }
     if (ev.key === 'Escape') return;
-    const action = REVIEW_KEYS[ev.key];
+    const v4 = !!(window.V4 && V4.on);
+    if (v4 && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); return undoDecision(); }
+    // V4 shows a grid of tiles: left/right step through it, up/down go by row.
+    if (v4 && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+      ev.preventDefault();
+      const to = V4.rowStep(ev.key === 'ArrowDown' ? 1 : -1);
+      if (to) pickReviewCard(to, true);
+      return;
+    }
+    const action = REVIEW_KEYS[ev.key] || (v4 ? { ArrowLeft: 'prev', ArrowRight: 'next' }[ev.key] : null);
     if (!action) return;
     ev.preventDefault();
 
@@ -2673,11 +2686,12 @@
     reviewCursor = Math.max(0, Math.min(reviewCursor, Math.max(0, cards.length - 1)));
     $$('.review-card.cursor').forEach((el) => el.classList.remove('cursor'));
     const card = cards[reviewCursor];
-    if (!card) return;
+    if (!card) { if (window.V4 && V4.on) V4.select(null); return; }
     if (reviewCursor >= reviewShown) {
       reviewShown = Math.min(cards.length, Math.ceil((reviewCursor + 1) / REVIEW_PAGE) * REVIEW_PAGE);
       renderReview();
     }
+    if (window.V4 && V4.on) { V4.select(card, { html: cardHtml, parse: elementFrom, wire: wireCard, scroll }); return; }
     const el = $(`.review-card[data-id="${card.id}"]`);
     if (el) {
       el.classList.add('cursor');
@@ -2813,8 +2827,28 @@
   /** Is the user mid-edit inside a review card right now? */
   function editingInReview() {
     const a = document.activeElement;
-    return !!(a && a.closest && a.closest('#review-grid')
+    return !!(a && a.closest && a.closest('#review-grid, #v4-inspect')
       && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable));
+  }
+
+  /** Put the cursor on one listed card (a click on a V4 tile). */
+  function pickReviewCard(id, scroll = false) {
+    const cards = cardsForFilter();
+    const i = cards.findIndex((c) => c.id === id);
+    if (i >= 0) { reviewCursor = i; focusCursor(scroll, cards); }
+  }
+
+  /** Take back the last Approve or Reject, unless something else has moved the card since. */
+  let lastDecision = null;
+  function undoDecision() {
+    const d = lastDecision;
+    const card = d && State.library.find((c) => c.id === d.id);
+    if (!card || card.status !== d.to) return toast('Nothing to undo.', 'ok');
+    lastDecision = null;
+    card.status = d.from; card.updatedAt = Date.now();
+    State.persistLibrary();
+    pickReviewCard(card.id, true);
+    toast(`Undone: ${card.metadata?.title || card.fname}`, 'ok');
   }
 
   /**
@@ -2872,6 +2906,7 @@
       root.innerHTML = `<div class="hint">${reviewQuery.trim() ? 'Nothing matches the search.' : 'Nothing here yet.'}</div>`;
       paintedCards = new Map();
       paintReviewTail(0, 0);
+      if (window.V4 && V4.on) V4.select(null);
       return;
     }
     reviewShown = Math.max(reviewShown, Math.min(cards.length, reviewCursor + 1));
@@ -2890,10 +2925,17 @@
       reviewTail.className = 'review-tail hint';
       root.after(reviewTail);
       if (window.IntersectionObserver) {
-        new IntersectionObserver((entries) => {
+        // The margin only counts against the element that really scrolls, so that is the root.
+        // An observer reports changes, not states: when a page of cards leaves the tail still
+        // in range nothing "changes" and the list would stop growing, hence the re-observe.
+        const io = new IntersectionObserver((entries) => {
           if (!entries.some((e) => e.isIntersecting)) return;
-          if (growReview(cardsForFilter().length)) renderReview();
-        }, { rootMargin: '800px 0px' }).observe(reviewTail);
+          if (!growReview(cardsForFilter().length)) return;
+          renderReview();
+          io.unobserve(reviewTail);
+          io.observe(reviewTail);
+        }, { root: root.closest('.v4-main') || root.closest('.tab-pane'), rootMargin: '800px 0px' });
+        io.observe(reviewTail);
       }
     }
     const left = total - built;
@@ -2907,6 +2949,8 @@
 
   /** Repaint only the cards that actually changed. */
   function reconcileReviewGrid(root, cards) {
+    // V4 draws tiles here and one full card beside them (v4.js).
+    if (window.V4 && V4.on) { V4.paintTiles(root, cards); return; }
     const existing = new Map();
     for (const el of [...root.children]) {
       const id = el.dataset && el.dataset.id;
@@ -3242,6 +3286,7 @@
         }
         if (act === 'approve') {
           const bare = !Pipeline.hasMetadata(card);
+          lastDecision = { id: card.id, from: card.status, to: 'approved' };
           card.status = 'approved'; card.updatedAt = Date.now(); State.persistLibrary();
           State.addLog(`Approved: ${card.metadata?.title || card.fname}`);
           if (bare) {
@@ -3251,6 +3296,7 @@
             if (res.failed) reportSend(card, res);
           }
         } else if (act === 'reject') {
+          lastDecision = { id: card.id, from: card.status, to: 'rejected' };
           card.status = 'rejected'; card.updatedAt = Date.now(); State.persistLibrary();
         } else if (act === 'restore') {
           card.status = 'review'; card.updatedAt = Date.now(); State.persistLibrary();
@@ -5343,6 +5389,32 @@
     window.ala.settings.patch({ ui: { theme: id } }).then((s) => { State.settings = s; });
   }
 
+  /**
+   * The layout was picked in <head> from its localStorage mirror; settings are the authority.
+   * They disagree only after a restore or on a new profile, and then one reload settles it.
+   */
+  function settleLayout() {
+    const want = State.settings.ui?.layout;
+    if (!window.Layout || !Layout.known(want) || want === Layout.current()) return false;
+    Layout.remember(want);
+    if (Layout.remembered() !== want) return false;   // no storage: keep this one, never loop
+    location.reload();
+    return true;
+  }
+
+  /** Layouts are built once at load (see layout.js), so switching saves, then reloads the window. */
+  async function pickLayout(id) {
+    if (!window.Layout || !Layout.known(id) || id === Layout.current()) return;
+    if (State.worker.running || (window.AutoMode && AutoMode.running)) {
+      return toast('Pause the worker first. Switching reloads the window and would cut off the picture being made.', 'err');
+    }
+    if (window.Overseer && Overseer.busy) return toast('The Overseer is still answering. Try again when it is done.', 'err');
+    State.settings = await window.ala.settings.patch({ ui: { layout: id } });
+    Layout.remember(id);
+    try { persistCardField.flush(); State.flushPersists(); } catch { /* beforeunload repeats it */ }
+    location.reload();
+  }
+
   const LM_EFFORT_OPTIONS = [
     ['auto', 'provider default'],
     ['none', 'off (cheapest)'],
@@ -6100,6 +6172,15 @@
       </div>
     </div>
 
+    <div class="panel" data-find="layout design look classic old v4 new interface redesign switch back">
+      <h3>Layout</h3>
+      <p class="panel-sub">Switching reloads the window. Nothing in your library, queue or settings changes.</p>
+      <div class="layout-row">
+        ${[['v4', 'V4', 'Page headers, a details panel, picture grid in Review'], ['classic', 'Classic', 'The V3.9 look']].map(([id, name, what]) => `
+        <button class="layout-card ${window.Layout && Layout.current() === id ? 'on' : ''}" data-layout-pick="${id}"><b>${name}</b><span>${what}</span></button>`).join('')}
+      </div>
+    </div>
+
     <div class="panel" data-find="theme colour color appearance look palette dark green amber verdant stone midnight blue amethyst purple violet ocean cyan teal ember orange rose pink nord graphite grey gray mono">
       <h3>Theme</h3>
       <p class="panel-sub">Applies straight away — no restart. Saved with your settings, so it survives one.</p>
@@ -6704,6 +6785,8 @@
       }
       const th = e.target.closest('[data-theme-pick]');
       if (th) pickTheme(th.dataset.themePick);
+      const ly = e.target.closest('[data-layout-pick]');
+      if (ly) pickLayout(ly.dataset.layoutPick);
     });
     $('#btn-llm-test').addEventListener('click', async () => {
       const out = $('#llm-test-result');
@@ -6921,5 +7004,7 @@
   window.toast = toast;
   window.askText = askText;
   window.switchTab = switchTab;
+  // What the V4 layout needs from Review: select, enlarge, and jump to a card from another page.
+  window.Review = { pick: pickReviewCard, zoom: openReviewZoom, show: showReviewCard };
   window.openImageModal = openImageModal;
 })();

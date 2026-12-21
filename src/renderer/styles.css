@@ -367,6 +367,45 @@
   --tint-idle: #262628;
 }
 
+/* Daylight (V4) — the one light palette. Same token contract; the status colours are darkened
+ * so they stay readable on paper-white. */
+:root[data-theme="daylight"] {
+  --bg: #eef0ec;
+  --bg-raise: #e6eae4;
+  --bg-panel: #fafbf9;
+  --bg-hover: #e9ede7;
+  --bg-hover-strong: #dbe1d9;
+  --bg-sink: #e6eae4;
+  --bg-sunken: rgba(20, 40, 30, .06);
+  --border: #dde2da;
+  --border-strong: #bcc6ba;
+  --border-hover: #93a092;
+  --text: #1a2320;
+  --text-dim: #4b5853;
+  --text-faint: #66736c;
+  --accent: #1b7d36;
+  --accent-soft: #166a2d;
+  --accent-dim: #7fb98e;
+  --on-accent: #ffffff;
+  --warn: #8f5b00;
+  --warn-soft: #7d4f00;
+  --warn-dim: #d9a648;
+  --green: #0f766e;
+  --red: #b3372a;
+  --red-dim: #f3cfc9;
+  --blue: #1d5fb4;
+  --ok: #2c7a44;
+  --ok-soft: #2c7a44;
+  --bad: #a4463c;
+  --info: #2b6a94;
+  --wild: #7d4796;
+  --tint-run: #d9ecdc;
+  --tint-bad: #f7dcd7;
+  --tint-info: #dbe7f6;
+  --tint-ok: #d3ece7;
+  --tint-idle: #e6eae4;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #app { height: 100%; }
 body {

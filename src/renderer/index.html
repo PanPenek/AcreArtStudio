@@ -8,9 +8,12 @@
 <title>Acre Art Studio</title>
 <link rel="stylesheet" href="styles.css" />
 <link rel="stylesheet" href="videomerge.css" />
+<!-- V4 layout (2026-12-21). Scoped to html[data-ui="v4"]; Classic ignores it. -->
+<link rel="stylesheet" href="v4.css" />
 <!-- Before the stylesheet takes effect on <body>: sets data-theme from a
      localStorage mirror so the window never flashes the other palette. -->
 <script src="theme.js"></script>
+<script src="layout.js"></script>
 </head>
 <body>
 <div id="app">
@@ -997,6 +1000,8 @@
 <script src="pixivui.js"></script>
 <script src="overseerui.js"></script>
 <script src="triageui.js"></script>
+<!-- Right before app.js: moves the controls into the V4 frame before anything is wired. -->
+<script src="v4.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

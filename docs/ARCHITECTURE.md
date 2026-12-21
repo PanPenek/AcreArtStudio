@@ -186,6 +186,18 @@ Reads the public DeviantArt profile page of the artist and of any reference acco
 
 Settings arrive over IPC only after the page has drawn, so a mirror in localStorage is read synchronously here to stop every launch from flashing the wrong palette. app.js re-applies the real setting once it loads.
 
+### `src/renderer/layout.js` <sub>(27 lines)</sub>
+
+**Picks the layout (4.0 or Classic) before the first paint.**
+
+Same idea as theme.js: `settings.ui.layout` is the authority and localStorage its mirror. A layout is built once at load, so switching saves the choice and reloads the window.
+
+### `src/renderer/v4.js` <sub>(434 lines)</sub>
+
+**The 4.0 layout: sidebar with search, page headers, details panel, picture grid.**
+
+Runs right before app.js and moves the controls index.html ships with into the new frame. Every control keeps its id, so the other modules drive the same nodes in both layouts. In Review it draws whole-picture tiles and shows the ordinary card for the selected one beside them. `v4.css` is scoped to `html[data-ui="v4"]`, so Classic renders from styles.css alone.
+
 ### `src/renderer/navorder.js` <sub>(207 lines)</sub>
 
 **The sidebar tabs in the artist's own order.**
